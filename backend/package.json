@@ -12,13 +12,20 @@
     "migrate": "tsx scripts/migrate.ts",
     "migrate:status": "tsx scripts/migrate.ts --status",
     "test:integration": "vitest run tests/integration",
-    "e2e:server": "tsx tests/e2e/server.ts"
+    "e2e:server": "tsx tests/e2e/server.ts",
+    "lint": "eslint src/teamvoice tests/teamvoice scripts/teamvoiceSeed.ts scripts/teamvoiceRotateKey.ts",
+    "typecheck:teamvoice": "tsc -p tsconfig.teamvoice.json",
+    "test:teamvoice": "vitest run tests/teamvoice",
+    "teamvoice:worker": "tsx src/teamvoice/worker.ts",
+    "teamvoice:seed": "tsx scripts/teamvoiceSeed.ts",
+    "teamvoice:rotate-key": "tsx scripts/teamvoiceRotateKey.ts"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "devDependencies": {
     "@electric-sql/pglite": "0.5.10",
+    "@eslint/js": "^9.38.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/cookie-parser": "^1.4.10",
     "@types/cors": "^2.8.19",
@@ -29,13 +36,17 @@
     "@types/nodemailer": "^8.0.1",
     "@types/pg": "^8.20.4",
     "@types/supertest": "^7.2.1",
+    "eslint": "^9.38.0",
+    "msw": "^2.11.6",
     "supertest": "^7.2.2",
     "tsx": "^4.23.8",
     "typescript": "^5.9.2",
+    "typescript-eslint": "^8.46.2",
     "vitest": "^4.1.10"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
+    "@fontsource/inter": "^5.2.8",
     "@prisma/client": "^7.9.1",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
@@ -51,6 +62,8 @@
     "pg": "^8.22.0",
     "prisma": "^7.9.1",
     "razorpay": "^2.9.8",
+    "satori": "^0.18.3",
+    "sharp": "^0.34.4",
     "zod": "^4.4.3"
   }
 }

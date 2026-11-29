@@ -20,6 +20,7 @@ import { overviewRouter } from "./routes/overview";
 import { authRateLimiter, generalRateLimiter } from "./lib/rateLimiters";
 import { assertRefreshTokenEncryptionKeyConfigured } from "./lib/tokenEncryption";
 import { checkGmailRepliesForAllUsers } from "./services/gmailWatcher";
+import { teamVoiceRouter } from "./teamvoice/routes";
 
 assertRefreshTokenEncryptionKeyConfigured();
 
@@ -51,6 +52,10 @@ app.use((req, res, next) => {
   next();
 });
 app.set("trust proxy", 1); // needed for correct client IPs behind Hostinger's/any reverse proxy, which rate limiting relies on
+
+// Internal Team Voice tool (growth team only). Mounted before express.json() because its
+// Slack endpoints verify signatures over the raw body; it brings its own parsers and limiter.
+app.use("/internal/teamvoice", teamVoiceRouter);
 
 // The Razorpay webhook needs the exact raw request bytes to verify its signature
 // (see routes/billing.ts for why) — this must be mounted BEFORE the global

@@ -1,0 +1,34 @@
+# Slack app manifest for Team Voice.
+# api.slack.com/apps → Create New App → From an app manifest → paste this (YAML tab).
+# If the backend URL changes, update the two URLs below (or edit them in the app settings).
+display_information:
+  name: Team Voice
+  description: Drafts LinkedIn posts in your voice for your approval. Never posts or engages for you.
+  background_color: "#9c2f52"
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: true
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: Team Voice
+    always_online: true
+  slash_commands:
+    - command: /teamvoice
+      url: https://gopitch-uopx.onrender.com/internal/teamvoice/slack/commands
+      description: Draft a reply to a comment on your post (you post it yourself)
+      usage_hint: reply <comment text>
+      should_escape: false
+oauth_config:
+  scopes:
+    bot:
+      - chat:write
+      - im:write
+      - commands
+settings:
+  interactivity:
+    is_enabled: true
+    request_url: https://gopitch-uopx.onrender.com/internal/teamvoice/slack/interactions
+  org_deploy_enabled: false
+  socket_mode_enabled: false
+  token_rotation_enabled: false
