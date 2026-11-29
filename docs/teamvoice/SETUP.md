@@ -111,9 +111,9 @@ GitHub Actions row in the free-tier table in [README.md](README.md) first.
 
 1. Admin: **Admin, Turn autopilot on** (once).
 2. **Admin, Members, Add a member**: name, email, real role title, Slack member id.
-3. Click **Send connect link** in her row. She gets a Slack DM explaining that posts will publish
-   automatically, with a **Connect LinkedIn** button. Without a Slack id, the link is copied to
-   your clipboard to send yourself. The link works once and expires in 7 days.
+3. Her connect link appears in her row as soon as she is added (or click **Get connect link**).
+   Copy it (or **Copy link + message**, which explains that posts publish automatically) and send
+   it to her yourself. Slack id is optional. The link works once and expires in 7 days.
 4. She taps it, approves on LinkedIn, and sees "You're all set". She needs no GoPitch login and
    does not go on `TEAMVOICE_ALLOWED_EMAILS`.
 5. Team Voice gives her a distinct persona (editable in Admin, Voice) and turns on auto-posting.

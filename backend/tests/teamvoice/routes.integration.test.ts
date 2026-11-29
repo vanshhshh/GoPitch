@@ -239,12 +239,13 @@ describe("autopilot", () => {
     expect(on.body).toMatchObject({ autopilot: true });
 
     // A member with no GoPitch account at all.
-    const member = (await client.post("/internal/teamvoice/admin/members", admin.token).send({ name: "Priya Rao", email: "priya@gopitch.test", role_title: "Growth Associate", slack_user_id: "UPRIYA" })).body.member;
+    // No Slack id needed: the admin gets the link and a ready-to-send consent message.
+    const member = (await client.post("/internal/teamvoice/admin/members", admin.token).send({ name: "Priya Rao", email: "priya@gopitch.test", role_title: "Growth Associate" })).body.member;
     const { invite, state, cookie } = await connectViaInvite(admin.token, member.id);
-    expect(invite.body.dmSent).toBe(true);
-    const dm = recorded.slack.find((s) => s.method === "chat.postMessage" && s.body.channel === "UPRIYA")!;
-    expect(dm.body.text).toMatch(/publish posts about GoPitch on your LinkedIn automatically/);
-    expect(JSON.stringify(dm.body.blocks)).toContain(invite.body.url);
+    expect(invite.body.dmSent).toBe(false);
+    expect(invite.body.message).toMatch(/publish posts about GoPitch on your LinkedIn automatically/);
+    expect(invite.body.message).toContain(invite.body.url);
+    expect(recorded.slack.filter((s) => s.method === "chat.postMessage")).toHaveLength(0);
 
     const cb = await client.get(`/internal/teamvoice/linkedin/callback?code=good-code&state=${encodeURIComponent(state)}`).set("Cookie", cookie);
     expect(cb.status).toBe(200);

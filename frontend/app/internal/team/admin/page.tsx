@@ -5,7 +5,7 @@ import { api, errorMessage } from "@/lib/api";
 import { TagInput } from "@/components/ui";
 import { Modal } from "@/components/Modal";
 import { useTeam } from "../_lib/shell";
-import { ConnectionBadge, PostCard } from "../_lib/ui";
+import { ConnectionBadge, CopyButton, PostCard } from "../_lib/ui";
 import { Connection, FORMAT_LABELS, Member, Post, TV, VoiceProfile, formatIst } from "../_lib/tv";
 
 type AdminMember = Member & { connection: Connection; awaiting_approval: number; queued: number; failed: number };
@@ -145,10 +145,33 @@ function AutopilotCard({ enabled, onChange }: { enabled: boolean; onChange: () =
   );
 }
 
+interface Invite {
+  url: string;
+  message: string;
+}
+
+/** The connect link, shown to admins only. The admin sends it to the member herself. */
+function InviteLink({ link, name, onClose }: { link: Invite; name: string; onClose: () => void }) {
+  return (
+    <div className="mt-2 p-2.5 rounded border border-[#F2B8C6] bg-[#FFF8FA] space-y-2 max-w-[22rem]">
+      <p className="text-[11px] text-ink-soft">Send this to {name.split(" ")[0]}. It works once and expires in 7 days.</p>
+      <input readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} className="input-field !py-1 text-[11px] font-mono" aria-label={`Connect link for ${name}`} />
+      <div className="flex flex-wrap gap-1.5">
+        <CopyButton text={link.url} label="Copy link" />
+        <CopyButton text={link.message} label="Copy link + message" />
+        <button className="btn-ghost !px-2 !py-1 text-xs" onClick={onClose}>
+          Hide
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function Members({ members, reload }: { members: AdminMember[]; reload: () => void }) {
   const [form, setForm] = useState({ name: "", email: "", role_title: "", slack_user_id: "" });
   const [msg, setMsg] = useState<string | null>(null);
   const [voiceFor, setVoiceFor] = useState<AdminMember | null>(null);
+  const [links, setLinks] = useState<Record<string, Invite>>({});
 
   const patch = async (id: string, body: Record<string, unknown>) => {
     try {
@@ -166,11 +189,21 @@ function Members({ members, reload }: { members: AdminMember[]; reload: () => vo
       setMsg(errorMessage(err, "Could not change trusted auto-post."));
     }
   };
+  const getLink = async (id: string) => {
+    try {
+      const r = await api.post<Invite>(`${TV}/admin/members/${id}/invite`, { dm: false });
+      setLinks((prev) => ({ ...prev, [id]: r }));
+      setMsg(null);
+    } catch (err) {
+      setMsg(errorMessage(err, "Could not create a connect link."));
+    }
+  };
   const add = async () => {
     try {
-      await api.post(`${TV}/admin/members`, { ...form, slack_user_id: form.slack_user_id || null });
+      const { member } = await api.post<{ member: AdminMember }>(`${TV}/admin/members`, { ...form, slack_user_id: form.slack_user_id || null });
       setForm({ name: "", email: "", role_title: "", slack_user_id: "" });
-      setMsg("Member added. Click “Send connect link” in her row: connecting LinkedIn is all she has to do.");
+      setMsg(`${member.name} added. Her connect link is in her row below: send it to her. Connecting LinkedIn is all she has to do.`);
+      await getLink(member.id);
       reload();
     } catch (err) {
       setMsg(errorMessage(err, "Could not add member."));
@@ -196,7 +229,8 @@ function Members({ members, reload }: { members: AdminMember[]; reload: () => vo
                 <td className="px-3 py-2">
                   <p className="font-medium">{m.name}</p>
                   <p className="text-xs text-ink-soft">{m.role_title}</p>
-                  <p className="text-xs text-ink-soft">{m.email}{m.slack_user_id ? ` · ${m.slack_user_id}` : " · no Slack id"}</p>
+                  <p className="text-xs text-ink-soft">{m.email}{m.slack_user_id ? ` · ${m.slack_user_id}` : ""}</p>
+                  {links[m.id] && <InviteLink link={links[m.id]!} name={m.name} onClose={() => setLinks(({ [m.id]: _, ...rest }) => rest)} />}
                 </td>
                 <td className="px-3 py-2">
                   <ConnectionBadge connection={m.connection} />
@@ -234,19 +268,8 @@ function Members({ members, reload }: { members: AdminMember[]; reload: () => vo
                   </label>
                 </td>
                 <td className="px-3 py-2 text-xs space-y-1">
-                  <button
-                    className={m.connection.status === "connected" ? "btn-ghost !px-2 !py-1" : "btn-primary !px-2 !py-1 text-xs"}
-                    onClick={() =>
-                      api.post<{ url: string; dmSent: boolean }>(`${TV}/admin/members/${m.id}/invite`).then(
-                        async (r) => {
-                          await navigator.clipboard.writeText(r.url).catch(() => undefined);
-                          setMsg(r.dmSent ? `Connect link sent to ${m.name} on Slack (also copied to your clipboard).` : `${m.name} has no Slack ID, so the link was copied to your clipboard. Send it to her yourself. It works once and expires in 7 days.`);
-                        },
-                        (err) => setMsg(errorMessage(err, "Could not create a connect link."))
-                      )
-                    }
-                  >
-                    {m.connection.status === "not_connected" ? "Send connect link" : "Send reconnect link"}
+                  <button className={m.connection.status === "connected" ? "btn-ghost !px-2 !py-1" : "btn-primary !px-2 !py-1 text-xs"} onClick={() => getLink(m.id)}>
+                    {m.connection.status === "not_connected" ? "Get connect link" : "Get reconnect link"}
                   </button>
                   <button className="btn-ghost !px-2 !py-1" onClick={() => setVoiceFor(m)}>
                     Voice
@@ -267,7 +290,7 @@ function Members({ members, reload }: { members: AdminMember[]; reload: () => vo
           <input className="input-field" placeholder="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} aria-label="Name" />
           <input className="input-field" placeholder="Work email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} aria-label="Email" />
           <input className="input-field" placeholder="Real role title" value={form.role_title} onChange={(e) => setForm({ ...form, role_title: e.target.value })} aria-label="Role title" />
-          <input className="input-field" placeholder="Slack user id (U…)" value={form.slack_user_id} onChange={(e) => setForm({ ...form, slack_user_id: e.target.value })} aria-label="Slack user id" />
+          <input className="input-field" placeholder="Slack user id (optional)" value={form.slack_user_id} onChange={(e) => setForm({ ...form, slack_user_id: e.target.value })} aria-label="Slack user id (optional)" />
         </div>
         <button className="btn-primary" disabled={!form.name || !form.email || !form.role_title} onClick={add}>
           Add member

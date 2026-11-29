@@ -363,7 +363,8 @@ admin.post("/members/:id/kit/generate", async (req, res) => res.json({ kit: awai
 admin.post("/members/:id/invite", async (req, res) => {
   const id = String(req.params.id);
   if (!(await getMember(id))) return res.status(404).json({ error: "Member not found." });
-  res.json(await sendConnectInvite(id, actorOf(req).label));
+  const { dm } = z.object({ dm: z.boolean().default(false) }).parse(req.body ?? {});
+  res.json(await sendConnectInvite(id, actorOf(req).label, { dm }));
 });
 
 admin.post("/autopilot", async (req, res) => {

@@ -46,10 +46,11 @@ export async function activateAutopilotFor(memberId: string): Promise<boolean> {
 }
 
 /**
- * Creates a one-time connect link and DMs it to her. The message says plainly what connecting
- * means, so connecting is informed consent.
+ * Creates a one-time connect link. The admin gets the link plus a ready-to-send message that
+ * says plainly what connecting means (so connecting is informed consent) and sends it herself;
+ * with `dm` the same message is also DM'd on Slack.
  */
-export async function sendConnectInvite(memberId: string, actor: string): Promise<{ url: string; dmSent: boolean }> {
+export async function sendConnectInvite(memberId: string, actor: string, opts: { dm?: boolean } = {}): Promise<{ url: string; message: string; dmSent: boolean }> {
   const { createInviteLink } = await import("./linkedinAuth");
   const { dmMember } = await import("./notify");
   const member = (await pool.query("SELECT name, posts_per_week_target FROM tv_members WHERE id = $1", [memberId])).rows[0];
@@ -59,9 +60,9 @@ export async function sendConnectInvite(memberId: string, actor: string): Promis
   const text = auto
     ? `Hi ${member.name.split(" ")[0]}! Connect your LinkedIn to Team Voice. After that you don't need to do anything else: it will publish posts about GoPitch on your LinkedIn automatically, about ${member.posts_per_week_target} a week, on weekdays between 8am and 8pm IST, using only approved facts. You'll get a Slack heads-up before each post with a Skip button, and you can ask an admin to pause you any time. The link works once and expires in 7 days.`
     : `Hi ${member.name.split(" ")[0]}! Connect your LinkedIn to Team Voice. It drafts posts about GoPitch in your voice and nothing is published until you approve it in Slack. The link works once and expires in 7 days.`;
-  const dmSent = await dmMember(memberId, text, { text: "Connect LinkedIn", url });
-  await audit(actor, "connect_invite_sent", "member", memberId, { dmSent });
-  return { url, dmSent };
+  const dmSent = opts.dm ? await dmMember(memberId, text, { text: "Connect LinkedIn", url }) : false;
+  await audit(actor, "connect_invite_created", "member", memberId, { dmSent });
+  return { url, message: `${text}\n\n${url}`, dmSent };
 }
 
 export async function setAutopilot(enabled: boolean, actor: string): Promise<{ activated: number }> {
