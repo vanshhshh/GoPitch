@@ -110,7 +110,7 @@ GitHub Actions row in the free-tier table in [README.md](README.md) first.
 ## 7. Onboarding with autopilot (members only connect LinkedIn)
 
 1. Admin: **Admin, Turn autopilot on** (once).
-2. **Admin, Members, Add a member**: name, email, real role title, Slack member id.
+2. **Admin, Members, Add a member**: name, email, real role title (Slack member id optional).
 3. Her connect link appears in her row as soon as she is added (or click **Get connect link**).
    Copy it (or **Copy link + message**, which explains that posts publish automatically) and send
    it to her yourself. Slack id is optional. The link works once and expires in 7 days.
