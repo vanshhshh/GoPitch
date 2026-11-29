@@ -1,4 +1,11 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// emailDelivery imports lib/auth, which requires JWT_SECRET at import time. Set a test value
+// before the import so the suite does not depend on a developer's local .env (CI has none).
+vi.hoisted(() => {
+  process.env.JWT_SECRET ||= "email_delivery_test_jwt_secret";
+});
+
 import { sendViaSmtpFallback } from "../src/lib/emailDelivery";
 
 const originalEnv = { ...process.env };
