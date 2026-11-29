@@ -221,6 +221,74 @@ describe("admin", () => {
   });
 });
 
+describe("autopilot", () => {
+  async function connectViaInvite(adminToken: string, memberId: string) {
+    const invite = await client.post(`/internal/teamvoice/admin/members/${memberId}/invite`, adminToken);
+    expect(invite.status).toBe(200);
+    const startUrl = new URL(invite.body.url);
+    const start = await client.get(`${startUrl.pathname}${startUrl.search}`);
+    expect(start.status).toBe(302);
+    const state = new URL(start.headers.location!).searchParams.get("state")!;
+    const cookie = (start.headers["set-cookie"] as unknown as string[]).find((c) => c.startsWith("tv_li_csrf="))!.split(";")[0]!;
+    return { invite, startPath: `${startUrl.pathname}${startUrl.search}`, state, cookie };
+  }
+
+  it("members only connect: invite DM, plain success page, auto persona and auto-posting", async () => {
+    const admin = await teammate({ admin: true, member: false });
+    const on = await client.post("/internal/teamvoice/admin/autopilot", admin.token).send({ enabled: true });
+    expect(on.body).toMatchObject({ autopilot: true });
+
+    // A member with no GoPitch account at all.
+    const member = (await client.post("/internal/teamvoice/admin/members", admin.token).send({ name: "Priya Rao", email: "priya@gopitch.test", role_title: "Growth Associate", slack_user_id: "UPRIYA" })).body.member;
+    const { invite, state, cookie } = await connectViaInvite(admin.token, member.id);
+    expect(invite.body.dmSent).toBe(true);
+    const dm = recorded.slack.find((s) => s.method === "chat.postMessage" && s.body.channel === "UPRIYA")!;
+    expect(dm.body.text).toMatch(/publish posts about GoPitch on your LinkedIn automatically/);
+    expect(JSON.stringify(dm.body.blocks)).toContain(invite.body.url);
+
+    const cb = await client.get(`/internal/teamvoice/linkedin/callback?code=good-code&state=${encodeURIComponent(state)}`).set("Cookie", cookie);
+    expect(cb.status).toBe(200);
+    expect(cb.headers["content-type"]).toMatch(/html/);
+    expect(cb.text).toMatch(/You're all set/);
+    expect(cb.text).toMatch(/nothing else to do/);
+
+    const row = (await pool.query("SELECT m.trusted_autopost, v.persona_name, v.confirmed FROM tv_members m JOIN tv_voice_profiles v ON v.member_id = m.id WHERE m.id = $1", [member.id])).rows[0];
+    expect(row).toMatchObject({ trusted_autopost: true, confirmed: true });
+    expect(row.persona_name).not.toBe("");
+
+    // The next member gets a different persona.
+    const second = (await client.post("/internal/teamvoice/admin/members", admin.token).send({ name: "Ana", email: "ana@gopitch.test", role_title: "Content Lead", slack_user_id: "UANA" })).body.member;
+    await pool.query("UPDATE tv_members SET linkedin_person_urn = NULL WHERE id = $1", [member.id]); // free the mocked LinkedIn identity
+    const flow2 = await connectViaInvite(admin.token, second.id);
+    await client.get(`/internal/teamvoice/linkedin/callback?code=good-code&state=${encodeURIComponent(flow2.state)}`).set("Cookie", flow2.cookie);
+    const personas = (await pool.query("SELECT persona_name FROM tv_voice_profiles WHERE member_id = ANY($1)", [[member.id, second.id]])).rows.map((r) => r.persona_name);
+    expect(new Set(personas).size).toBe(2);
+  });
+
+  it("shows a plain error page for a reused invite link", async () => {
+    const admin = await teammate({ admin: true, member: false });
+    const m = await makeMember({ connected: false });
+    const { startPath } = await connectViaInvite(admin.token, m.id);
+    const again = await client.get(startPath);
+    expect(again.status).toBe(400);
+    expect(again.text).toMatch(/expired or was already used/);
+  });
+
+  it("a skip under autopilot keeps auto-posting on; turning autopilot off requires approvals again", async () => {
+    const admin = await teammate({ admin: true, member: false });
+    const author = await teammate({ connected: true });
+    await client.post("/internal/teamvoice/admin/autopilot", admin.token).send({ enabled: true });
+    expect((await pool.query("SELECT trusted_autopost FROM tv_members WHERE id = $1", [author.member!.id])).rows[0].trusted_autopost).toBe(true);
+
+    const p = await makePost(author.member!.id, { status: "pending_approval", scheduledFor: istTuesday(15, 0) });
+    expect((await client.post(`/internal/teamvoice/posts/${p.id}/skip`, author.token)).status).toBe(200);
+    expect((await pool.query("SELECT trusted_autopost FROM tv_members WHERE id = $1", [author.member!.id])).rows[0].trusted_autopost).toBe(true);
+
+    await client.post("/internal/teamvoice/admin/autopilot", admin.token).send({ enabled: false });
+    expect((await pool.query("SELECT trusted_autopost FROM tv_members WHERE id = $1", [author.member!.id])).rows[0].trusted_autopost).toBe(false);
+  });
+});
+
 describe("encryption key rotation", () => {
   it("re-encrypts tokens from the previous key and leaves current ones alone", async () => {
     const { encryptSecret, decryptSecret, needsReencryption } = await import("../../src/teamvoice/crypto");

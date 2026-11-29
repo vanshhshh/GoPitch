@@ -26,7 +26,8 @@ import { buildWeeklyReport, MetricsError, metricsSchema, publishedPostsForMember
 import { BankError, createFact, createTopic, deleteFact, deleteTopic, factSchema, listAudit, listFacts, listPosts, listTopics, topicSchema, updateFact, updateTopic } from "./services/banks";
 import { draftReplies, listMyPings, resolvePing } from "./services/engagement";
 import { getImageAsset } from "./services/images";
-import { beginAuthorization, completeAuthorization, createConnectState, CSRF_COOKIE, disconnect, OAuthCallbackError } from "./services/linkedinAuth";
+import { beginAuthorization, completeAuthorization, createConnectState, CSRF_COOKIE, disconnect, isInviteState, OAuthCallbackError } from "./services/linkedinAuth";
+import { isAutopilot, sendConnectInvite, setAutopilot } from "./services/autopilot";
 import { createMember, getConnection, getMember, getMemberByEmail, listMembersWithStatus, Member, setTrusted, updateMember } from "./services/members";
 import { auditProfileText, generateKit, getKit, KitError, markKitCompleted } from "./services/profileKit";
 import { runTick } from "./services/tick";
@@ -115,10 +116,31 @@ function dashboardRedirect(res: Response, params: Record<string, string>) {
   res.redirect(302, `${tvConfig().dashboardUrl}?${new URLSearchParams(params).toString()}`);
 }
 
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+}
+
+/** Members who connect from an admin link have no dashboard login, so they get a plain page. */
+function connectResultPage(res: Response, ok: boolean, message: string) {
+  res
+    .status(ok ? 200 : 400)
+    .type("html")
+    .send(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">` +
+        `<title>Team Voice</title><style>body{font-family:system-ui,sans-serif;background:#FBF7F4;color:#15181C;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0;padding:16px}` +
+        `main{max-width:420px;background:#fff;border:1px solid #E3E6E1;border-radius:12px;padding:32px;text-align:center}h1{font-size:22px;margin:0 0 8px}p{color:#4A5058;line-height:1.5;margin:0}</style></head>` +
+        `<body><main><h1>${ok ? "You're all set ✨" : "That didn't work"}</h1><p>${escapeHtml(message)}</p></main></body></html>`
+    );
+}
+
 teamVoiceRouter.get("/linkedin/start", async (req, res) => {
   const state = String(req.query.state ?? "");
+  const invite = state ? await isInviteState(state) : false;
   const begun = state ? await beginAuthorization(state) : null;
-  if (!begun) return dashboardRedirect(res, { linkedin: "error", reason: "This connection link expired or was already used." });
+  if (!begun) {
+    const reason = "This connection link expired or was already used. Ask for a new link.";
+    return invite ? connectResultPage(res, false, reason) : dashboardRedirect(res, { linkedin: "error", reason });
+  }
   res.cookie(CSRF_COOKIE, begun.csrf, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
@@ -131,13 +153,29 @@ teamVoiceRouter.get("/linkedin/start", async (req, res) => {
 
 teamVoiceRouter.get("/linkedin/callback", async (req, res) => {
   res.clearCookie(CSRF_COOKIE, { path: "/internal/teamvoice/linkedin" });
-  if (req.query.error) return dashboardRedirect(res, { linkedin: "error", reason: "LinkedIn connection was cancelled." });
+  const state = String(req.query.state ?? "");
+  const invite = state ? await isInviteState(state) : false;
+  if (req.query.error) {
+    const reason = "LinkedIn connection was cancelled. Open the link again whenever you're ready.";
+    return invite ? connectResultPage(res, false, reason) : dashboardRedirect(res, { linkedin: "error", reason });
+  }
   try {
-    await completeAuthorization({ state: String(req.query.state ?? ""), code: String(req.query.code ?? ""), csrfCookie: readCookie(req, CSRF_COOKIE) });
+    const result = await completeAuthorization({ state, code: String(req.query.code ?? ""), csrfCookie: readCookie(req, CSRF_COOKIE) });
+    if (result.viaInvite) {
+      const auto = await isAutopilot();
+      return connectResultPage(
+        res,
+        true,
+        auto
+          ? "Your LinkedIn is connected. There's nothing else to do. You'll get a Slack heads-up before each post, with a Skip button if you ever want one. You can close this tab."
+          : "Your LinkedIn is connected. Drafts will arrive in Slack for your approval. You can close this tab."
+      );
+    }
     dashboardRedirect(res, { linkedin: "connected" });
   } catch (err) {
     const reason = err instanceof OAuthCallbackError ? err.message : "LinkedIn connection failed. Try again.";
     if (!(err instanceof OAuthCallbackError)) console.error("[teamvoice] LinkedIn callback failed:", (err as Error).message);
+    if (invite || (err instanceof OAuthCallbackError && err.viaInvite)) return connectResultPage(res, false, reason);
     dashboardRedirect(res, { linkedin: "error", reason });
   }
 });
@@ -180,6 +218,7 @@ authed.get("/me", async (req, res) => {
     email: req.tv!.email,
     isAdmin: req.tv!.isAdmin,
     globallyPaused: await isGloballyPaused(),
+    autopilot: await isAutopilot(),
     member,
     connection: member ? await getConnection(member.id) : null,
     voiceProfile: member ? await getVoiceProfile(member.id) : null,
@@ -279,6 +318,7 @@ admin.use(requireAdminTv);
 admin.get("/overview", async (_req, res) => {
   res.json({
     globallyPaused: await isGloballyPaused(),
+    autopilot: await isAutopilot(),
     members: await listMembersWithStatus(),
     queue: await listPosts({ statuses: ["draft", "pending_approval", "needs_human", "approved", "scheduled", "publishing"], limit: 100 }),
     failures: await listPosts({ statuses: ["failed"], limit: 50 }),
@@ -319,6 +359,17 @@ admin.put("/members/:id/voice-profile", async (req, res) => {
   res.json({ profile: await saveVoiceProfile(id, voiceProfileSchema.parse(req.body), { confirmed: false, actor: actorOf(req).label }) });
 });
 admin.post("/members/:id/kit/generate", async (req, res) => res.json({ kit: await generateKit(String(req.params.id), actorOf(req).label) }));
+
+admin.post("/members/:id/invite", async (req, res) => {
+  const id = String(req.params.id);
+  if (!(await getMember(id))) return res.status(404).json({ error: "Member not found." });
+  res.json(await sendConnectInvite(id, actorOf(req).label));
+});
+
+admin.post("/autopilot", async (req, res) => {
+  const { enabled } = z.object({ enabled: z.boolean() }).parse(req.body);
+  res.json({ autopilot: enabled, ...(await setAutopilot(enabled, actorOf(req).label)) });
+});
 
 admin.post("/pause", async (req, res) => {
   const { paused } = z.object({ paused: z.boolean() }).parse(req.body);

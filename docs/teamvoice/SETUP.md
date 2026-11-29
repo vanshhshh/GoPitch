@@ -107,7 +107,23 @@ Open **Actions**, then **teamvoice-tick**, then **Run workflow**, to test. The l
 Scheduled runs start automatically on the default branch. On a **private** repo, read the
 GitHub Actions row in the free-tier table in [README.md](README.md) first.
 
-## 7. First member onboarding
+## 7. Onboarding with autopilot (members only connect LinkedIn)
+
+1. Admin: **Admin, Turn autopilot on** (once).
+2. **Admin, Members, Add a member**: name, email, real role title, Slack member id.
+3. Click **Send connect link** in her row. She gets a Slack DM explaining that posts will publish
+   automatically, with a **Connect LinkedIn** button. Without a Slack id, the link is copied to
+   your clipboard to send yourself. The link works once and expires in 7 days.
+4. She taps it, approves on LinkedIn, and sees "You're all set". She needs no GoPitch login and
+   does not go on `TEAMVOICE_ALLOWED_EMAILS`.
+5. Team Voice gives her a distinct persona (editable in Admin, Voice) and turns on auto-posting.
+   Before each post she gets a Slack heads-up with Skip; she never has to act.
+6. Every ~50 days she gets a one-tap reconnect DM. LinkedIn does not allow automatic refresh.
+
+Autopilot turns off the weekly numbers form, teammate engagement nudges and profile-kit
+reminders. Drafts that fail the safety checks never post; they are reported to the admin channel.
+
+## 8. Onboarding without autopilot (approval mode)
 
 1. Admin: add her email to `TEAMVOICE_ALLOWED_EMAILS` on Render (and redeploy), then
    **Admin, Members, Add a member** with her real role title and Slack member id.

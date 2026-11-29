@@ -24,6 +24,7 @@ import { addDays, effectiveDailyCap, isWithinPostingWindow, localDateString, nex
 import { scheduleEngagementPings } from "./engagement";
 import { windowConfig } from "./generator";
 import { getImageAsset } from "./images";
+import { createInviteLink } from "./linkedinAuth";
 import { disableTrusted, getAccessToken, markTokenInvalid, TokenUnavailableError } from "./members";
 import { dmMember, notifyAdmins, sendOrRefreshApprovalCard } from "./notify";
 
@@ -193,15 +194,15 @@ async function handlePublishError(post: any, member: any, token: string, err: un
     retryAfterMs = err.classified.retryAfterMs;
     if (err.classified.kind === "token_expired") {
       await markTokenInvalid(member.id);
-      await dmMember(member.id, "LinkedIn says your Team Voice connection expired, so your approved post is on hold. Reconnect and then requeue it from the dashboard.", {
+      await dmMember(member.id, "LinkedIn says your Team Voice connection expired, so your posts are on hold. One tap reconnects it.", {
         text: "Reconnect LinkedIn",
-        url: cfg.dashboardUrl,
+        url: await createInviteLink(member.id),
       });
     }
     if (err.classified.kind === "forbidden") await notifyAdmins(`Team Voice: LinkedIn refused a permission for ${member.name}: ${message}`);
   } else if (err instanceof TokenUnavailableError) {
     message = err.message;
-    await dmMember(member.id, `Your approved post is on hold: ${message}`, { text: "Open dashboard", url: cfg.dashboardUrl });
+    await dmMember(member.id, `Your post is on hold: ${message}`, { text: "Reconnect LinkedIn", url: await createInviteLink(member.id) });
   } else {
     message = `Unexpected error: ${(err as Error)?.message ?? String(err)}`;
   }

@@ -4,11 +4,13 @@ import { tvConfig } from "../config";
 import { approvalCard, CardPost, textBlocks } from "../slack/blocks";
 import { postMessage, updateMessage } from "../slack/client";
 
-async function loadCardPost(postId: string): Promise<(CardPost & { member_name: string; slack_user_id: string | null; approval_channel: string | null; approval_message_ts: string | null }) | null> {
+async function loadCardPost(
+  postId: string
+): Promise<(CardPost & { member_name: string; slack_user_id: string | null; trusted_autopost: boolean; approval_channel: string | null; approval_message_ts: string | null }) | null> {
   return (
     (
       await pool.query(
-        `SELECT p.*, m.name AS member_name, m.slack_user_id FROM tv_posts p JOIN tv_members m ON m.id = p.member_id WHERE p.id = $1`,
+        `SELECT p.*, m.name AS member_name, m.slack_user_id, m.trusted_autopost FROM tv_posts p JOIN tv_members m ON m.id = p.member_id WHERE p.id = $1`,
         [postId]
       )
     ).rows[0] ?? null
@@ -20,8 +22,8 @@ export async function sendOrRefreshApprovalCard(postId: string, note?: string): 
   const post = await loadCardPost(postId);
   if (!post) return;
   const cfg = tvConfig();
-  const blocks = approvalCard(post, post.member_name, { dashboardUrl: cfg.dashboardUrl, note, timeZone: cfg.schedule.timezone });
-  const text = `Team Voice draft for ${post.member_name} (${post.status})`;
+  const blocks = approvalCard(post, post.member_name, { dashboardUrl: cfg.dashboardUrl, note, timeZone: cfg.schedule.timezone, autoPost: post.trusted_autopost });
+  const text = post.trusted_autopost && post.status === "pending_approval" ? `Heads-up: your next LinkedIn post (${post.member_name})` : `Team Voice draft for ${post.member_name} (${post.status})`;
   if (post.approval_channel && post.approval_message_ts) {
     await updateMessage(post.approval_channel, post.approval_message_ts, text, blocks);
     return;

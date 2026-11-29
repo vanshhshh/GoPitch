@@ -51,7 +51,11 @@ const STATUS_LINE: Record<string, string> = {
   draft: ":gear: Regenerating…",
 };
 
-export function approvalCard(post: CardPost, memberName: string, opts: { dashboardUrl: string; note?: string; timeZone?: string }): unknown[] {
+export function approvalCard(post: CardPost, memberName: string, opts: { dashboardUrl: string; note?: string; timeZone?: string; autoPost?: boolean }): unknown[] {
+  const statusLine =
+    opts.autoPost && post.status === "pending_approval"
+      ? `:robot_face: Heads-up: this posts automatically at *${formatIst(post.scheduled_for, opts.timeZone)}*. Nothing to do. Skip or edit only if you want to.`
+      : STATUS_LINE[post.status] ?? post.status;
   const blocks: unknown[] = [
     { type: "header", text: { type: "plain_text", text: clip(`${formatLabel(post.format)} for ${memberName}`, 150) } },
     {
@@ -70,7 +74,7 @@ export function approvalCard(post: CardPost, memberName: string, opts: { dashboa
     blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Checks that failed:*\n${post.violations.map((v) => `• ${esc(v.message)}`).join("\n").slice(0, 2900)}` } });
   }
   if (post.error) blocks.push({ type: "section", text: { type: "mrkdwn", text: `*Error:* ${esc(clip(post.error, 500))}` } });
-  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: opts.note ? `${STATUS_LINE[post.status] ?? post.status} ${esc(opts.note)}` : STATUS_LINE[post.status] ?? post.status }] });
+  blocks.push({ type: "context", elements: [{ type: "mrkdwn", text: opts.note ? `${statusLine} ${esc(opts.note)}` : statusLine }] });
 
   if (post.status === "published" && post.linkedin_post_urn) {
     blocks.push({ type: "actions", elements: [{ type: "button", text: { type: "plain_text", text: "Open on LinkedIn" }, url: linkedinPostPermalink(post.linkedin_post_urn) }] });
@@ -79,7 +83,7 @@ export function approvalCard(post: CardPost, memberName: string, opts: { dashboa
   const actionable = ["pending_approval", "needs_human", "approved", "scheduled", "failed"].includes(post.status);
   if (actionable) {
     const elements: unknown[] = [];
-    if (post.status === "pending_approval") {
+    if (post.status === "pending_approval" && !opts.autoPost) {
       elements.push({ type: "button", style: "primary", action_id: "tv_approve", value: post.id, text: { type: "plain_text", text: "Approve" } });
     }
     elements.push(

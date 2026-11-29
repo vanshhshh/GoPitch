@@ -15,6 +15,8 @@ import { isoWeekKey, localDateString, localParts } from "../scheduler";
 import { runWeeklyReport, sendWeeklyMetricsPrompts } from "./analytics";
 import { sendDuePings } from "./engagement";
 import { generatePendingDrafts, planDay, planTargetDate } from "./generator";
+import { isAutopilot } from "./autopilot";
+import { createInviteLink } from "./linkedinAuth";
 import { dmMember } from "./notify";
 import { sendQuarterlyKitReminders } from "./profileKit";
 import { postDueFirstComments, publishDuePosts } from "./publisher";
@@ -22,7 +24,6 @@ import { postDueFirstComments, publishDuePosts } from "./publisher";
 /** Day-50 re-auth reminder and expiry notice. Each fires once per token. */
 export async function sendTokenReminders(): Promise<number> {
   const at = now();
-  const cfg = tvConfig();
   const soon = new Date(at.getTime() + TOKEN_REMINDER_DAYS_BEFORE_EXPIRY * 86_400_000);
   let sent = 0;
   const expiring = (
@@ -35,7 +36,8 @@ export async function sendTokenReminders(): Promise<number> {
   ).rows;
   for (const t of expiring) {
     const days = Math.max(1, Math.ceil((new Date(t.expires_at).getTime() - at.getTime()) / 86_400_000));
-    if (await dmMember(t.member_id, `Your LinkedIn connection for Team Voice expires in ${days} days. LinkedIn does not let us refresh it, so reconnect when you have 30 seconds.`, { text: "Reconnect LinkedIn", url: cfg.dashboardUrl })) sent++;
+    const url = await createInviteLink(t.member_id);
+    if (await dmMember(t.member_id, `Your LinkedIn connection for Team Voice expires in ${days} days. LinkedIn does not let us refresh it automatically, so please tap the button once to reconnect. That's all.`, { text: "Reconnect LinkedIn", url })) sent++;
   }
   const expired = (
     await pool.query(
@@ -46,7 +48,8 @@ export async function sendTokenReminders(): Promise<number> {
     )
   ).rows;
   for (const t of expired) {
-    if (await dmMember(t.member_id, "Your LinkedIn connection for Team Voice has expired, so nothing will post for you until you reconnect.", { text: "Reconnect LinkedIn", url: cfg.dashboardUrl })) sent++;
+    const url = await createInviteLink(t.member_id);
+    if (await dmMember(t.member_id, "Your LinkedIn connection for Team Voice has expired, so nothing will post for you until you reconnect. One tap does it.", { text: "Reconnect LinkedIn", url })) sent++;
   }
   return sent;
 }
@@ -88,14 +91,17 @@ export async function runTick(): Promise<TickResult> {
   });
   await step("generate", () => generatePendingDrafts());
   await step("tokenReminders", async () => ((await claimJobRun("token-reminders", `${today}:${local.hour}`)) ? sendTokenReminders() : "already ran"));
+  // Autopilot asks nothing of members beyond connecting: no numbers form, no kit reminders.
+  const autopilot = await isAutopilot();
   await step("metricsPrompts", async () =>
-    local.weekday === cfg.schedule.metricsFormWeekday && local.hour >= 16 && (await claimJobRun("metrics-form", week)) ? sendWeeklyMetricsPrompts() : "not due"
+    autopilot ? "off (autopilot)" : local.weekday === cfg.schedule.metricsFormWeekday && local.hour >= 16 && (await claimJobRun("metrics-form", week)) ? sendWeeklyMetricsPrompts() : "not due"
   );
   await step("weeklyReport", async () =>
     local.weekday === cfg.schedule.reportWeekday && local.hour >= 10 && (await claimJobRun("weekly-report", week)) ? (await runWeeklyReport()).posts : "not due"
   );
   await step("kitReminders", async () => {
     const quarter = `${local.year}-Q${Math.floor((local.month - 1) / 3) + 1}`;
+    if (autopilot) return "off (autopilot)";
     return local.day <= 7 && local.hour >= 11 && (await claimJobRun("kit-refresh", quarter)) ? sendQuarterlyKitReminders() : "not due";
   });
   return result;

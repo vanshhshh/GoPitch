@@ -40,6 +40,7 @@ export interface Me {
   email: string;
   isAdmin: boolean;
   globallyPaused: boolean;
+  autopilot: boolean;
   member: Member | null;
   connection: Connection | null;
   voiceProfile: VoiceProfile | null;

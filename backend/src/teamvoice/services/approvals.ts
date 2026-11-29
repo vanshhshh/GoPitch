@@ -13,6 +13,7 @@ import { loadRecentPosts, runSafetyChecks } from "../safety/pipeline";
 import { Violation } from "../safety/rules";
 import { nextWindowOpening } from "../scheduler";
 import { assertTransition, InvalidTransitionError, PostStatus } from "../stateMachine";
+import { isAutopilot } from "./autopilot";
 import { disableTrusted } from "./members";
 import { generateForPost, windowConfig } from "./generator";
 import { sendOrRefreshApprovalCard } from "./notify";
@@ -136,7 +137,8 @@ export async function skipPost(postId: string, actor: Actor) {
   const post = await loadPost(postId);
   requireAuthorOrAdmin(post, actor);
   const updated = await transition(postId, post.status, "skipped");
-  await disableTrusted(post.member_id, "post skipped");
+  // Under autopilot a skip is her normal veto, not a sign something went wrong.
+  if (!(await isAutopilot())) await disableTrusted(post.member_id, "post skipped");
   await audit(actor.label, "post_skipped", "post", postId);
   await sendOrRefreshApprovalCard(postId);
   return updated;

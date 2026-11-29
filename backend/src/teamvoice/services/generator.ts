@@ -34,7 +34,8 @@ import {
 } from "../scheduler";
 import { assertTransition, PostStatus } from "../stateMachine";
 import { createImageAsset, themeFor } from "./images";
-import { sendOrRefreshApprovalCard } from "./notify";
+import { isAutopilot } from "./autopilot";
+import { notifyAdmins, sendOrRefreshApprovalCard } from "./notify";
 import { FORMAT_FACT_CATEGORIES, generationPrompt, PromptFact } from "./prompts";
 import { getVoiceProfile } from "./voiceProfiles";
 
@@ -303,6 +304,12 @@ export async function generateForPost(postId: string, opts: { claimToken?: strin
     if (last!.factIds.length) await pool.query("UPDATE tv_fact_bank SET last_used_at = $2 WHERE id = ANY($1)", [last!.factIds, now()]);
   }
   await audit("system", ok ? "draft_generated" : "draft_needs_human", "post", postId, { format, violations: last?.violations.map((v) => v.code) ?? [] });
-  await sendOrRefreshApprovalCard(postId);
+  if (!ok && (await isAutopilot())) {
+    // Autopilot asks nothing of members: a draft that fails the checks never posts and goes to
+    // the admins (edit it in the Admin queue or let the slot pass).
+    await notifyAdmins(`Team Voice: a draft for ${member.name} failed the safety checks after every retry and will not post. It is in Admin, Queue.`);
+  } else {
+    await sendOrRefreshApprovalCard(postId);
+  }
   return next as GenerationOutcome;
 }

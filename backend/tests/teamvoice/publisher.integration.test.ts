@@ -255,6 +255,24 @@ describe("publisher", () => {
     expect(recorded.linkedinPosts).toHaveLength(1);
   });
 
+  it("autopilot: auto-publishes, skips teammate nudges, and sends a heads-up card without an Approve button", async () => {
+    await pool.query("INSERT INTO tv_settings (key, value) VALUES ('autopilot', 'true'::jsonb)");
+    const author = await makeMember({ trusted: true });
+    await makeMember({});
+    await makeMember({});
+    const { sendOrRefreshApprovalCard } = await import("../../src/teamvoice/services/notify");
+    const p = await makePost(author.id, { status: "pending_approval", scheduledFor: istTuesday(9, 0) });
+    await sendOrRefreshApprovalCard(p.id);
+    const card = recorded.slack.find((s) => s.method === "chat.postMessage" && s.body.channel === author.slack_user_id)!;
+    expect(JSON.stringify(card.body.blocks)).toMatch(/posts automatically/);
+    expect(JSON.stringify(card.body.blocks)).not.toContain("tv_approve");
+
+    const result = await tick.runTick();
+    expect((await post(p.id)).status).toBe("published");
+    expect((await pool.query("SELECT count(*)::int AS n FROM tv_engagement_pings")).rows[0].n).toBe(0);
+    expect(result.steps.metricsPrompts).toBe("off (autopilot)");
+  });
+
   it("uploads the image card through the Images API when the post has one", async () => {
     const m = await makeMember({});
     const asset = (

@@ -16,6 +16,7 @@ import { checkClaims, checkStyle } from "../safety/rules";
 import { seededRandom, shuffle } from "../scheduler";
 import { engagementPingBlocks } from "../slack/blocks";
 import { postMessage } from "../slack/client";
+import { isAutopilot } from "./autopilot";
 import { getVoiceProfile } from "./voiceProfiles";
 
 const PAIR_LOOKBACK_DAYS = 30;
@@ -39,6 +40,8 @@ export function chooseTeammates(candidates: TeammateCandidate[], count: number, 
 }
 
 export async function scheduleEngagementPings(postId: string, authorId: string, publishedAt: Date): Promise<number> {
+  // Autopilot asks nothing of members, so no nudges. Engagement is never automated instead.
+  if (await isAutopilot()) return 0;
   const cfg = tvConfig().schedule;
   const since = new Date(publishedAt.getTime() - PAIR_LOOKBACK_DAYS * 86_400_000);
   const weekAgo = new Date(publishedAt.getTime() - 7 * 86_400_000);

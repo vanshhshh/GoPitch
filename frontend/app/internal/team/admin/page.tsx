@@ -11,6 +11,7 @@ import { Connection, FORMAT_LABELS, Member, Post, TV, VoiceProfile, formatIst } 
 type AdminMember = Member & { connection: Connection; awaiting_approval: number; queued: number; failed: number };
 interface Overview {
   globallyPaused: boolean;
+  autopilot: boolean;
   members: AdminMember[];
   queue: Post[];
   failures: Post[];
@@ -88,6 +89,7 @@ export default function AdminPage() {
           </button>
         )}
       </header>
+      {overview && <AutopilotCard enabled={overview.autopilot} onChange={load} />}
       <nav className="flex flex-wrap gap-1" aria-label="Admin sections">
         {TABS.map((t) => (
           <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t} className={`px-3 py-1.5 rounded-full text-sm capitalize ${tab === t ? "bg-[#FBE7EC] text-[#9C2F52] font-medium" : "text-ink-soft hover:bg-surface-muted"}`}>
@@ -102,6 +104,44 @@ export default function AdminPage() {
       {tab === "topics" && <Topics />}
       {tab === "audit" && <AuditLog />}
     </main>
+  );
+}
+
+function AutopilotCard({ enabled, onChange }: { enabled: boolean; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const toggle = async () => {
+    const next = !enabled;
+    const question = next
+      ? "Turn on autopilot? Members only connect LinkedIn. Posts that pass every safety check publish automatically at their slot, with a Slack heads-up and Skip button."
+      : "Turn off autopilot? Every post will need its author's approval again.";
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    try {
+      const r = await api.post<{ activated: number }>(`${TV}/admin/autopilot`, { enabled: next });
+      setMsg(next ? `Autopilot on. ${r.activated} connected member(s) switched to auto-posting.` : "Autopilot off. Approvals required again.");
+      onChange();
+    } catch (err) {
+      setMsg(errorMessage(err, "Could not change autopilot."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className={`card p-4 flex flex-col sm:flex-row sm:items-center gap-3 ${enabled ? "border-[#E0567A]/40 bg-[#FFF8FA]" : ""}`}>
+      <div className="flex-1">
+        <h2 className="font-display text-lg">Autopilot {enabled ? "is on 🤖" : "is off"}</h2>
+        <p className="text-sm text-ink-soft">
+          {enabled
+            ? "Members only connect LinkedIn. Personas are assigned automatically, posts that pass every check publish on schedule, and members get a heads-up with Skip. No approval, numbers form or nudges."
+            : "Every post waits for its author's approval in Slack or the dashboard."}
+        </p>
+        {msg && <p className="text-sm text-teal mt-1">{msg}</p>}
+      </div>
+      <button className={enabled ? "btn-secondary" : "btn-primary"} disabled={busy} onClick={toggle}>
+        {enabled ? "Turn autopilot off" : "Turn autopilot on"}
+      </button>
+    </section>
   );
 }
 
@@ -130,7 +170,7 @@ function Members({ members, reload }: { members: AdminMember[]; reload: () => vo
     try {
       await api.post(`${TV}/admin/members`, { ...form, slack_user_id: form.slack_user_id || null });
       setForm({ name: "", email: "", role_title: "", slack_user_id: "" });
-      setMsg("Member added. Add her email to TEAMVOICE_ALLOWED_EMAILS so she can sign in.");
+      setMsg("Member added. Click “Send connect link” in her row: connecting LinkedIn is all she has to do.");
       reload();
     } catch (err) {
       setMsg(errorMessage(err, "Could not add member."));
@@ -194,6 +234,20 @@ function Members({ members, reload }: { members: AdminMember[]; reload: () => vo
                   </label>
                 </td>
                 <td className="px-3 py-2 text-xs space-y-1">
+                  <button
+                    className={m.connection.status === "connected" ? "btn-ghost !px-2 !py-1" : "btn-primary !px-2 !py-1 text-xs"}
+                    onClick={() =>
+                      api.post<{ url: string; dmSent: boolean }>(`${TV}/admin/members/${m.id}/invite`).then(
+                        async (r) => {
+                          await navigator.clipboard.writeText(r.url).catch(() => undefined);
+                          setMsg(r.dmSent ? `Connect link sent to ${m.name} on Slack (also copied to your clipboard).` : `${m.name} has no Slack ID, so the link was copied to your clipboard. Send it to her yourself. It works once and expires in 7 days.`);
+                        },
+                        (err) => setMsg(errorMessage(err, "Could not create a connect link."))
+                      )
+                    }
+                  >
+                    {m.connection.status === "not_connected" ? "Send connect link" : "Send reconnect link"}
+                  </button>
                   <button className="btn-ghost !px-2 !py-1" onClick={() => setVoiceFor(m)}>
                     Voice
                   </button>

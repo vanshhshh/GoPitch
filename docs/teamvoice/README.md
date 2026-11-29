@@ -50,7 +50,9 @@ flowchart LR
    near-duplicates against every member's posts from the last 14 days. On violations the model
    retries with the reasons (up to `TEAMVOICE_MAX_REGENERATIONS`). If it still fails, the
    draft becomes `needs_human`.
-3. **Approve**: a Slack card goes to her DM with Approve / Edit / Skip / Regenerate (same actions
+3. **Approve** (skipped under **autopilot**, where an admin has made the team fully automatic:
+   members only connect LinkedIn from an admin-sent link, drafts that pass every check publish at
+   their slot, and members just get a heads-up with Skip): a Slack card goes to her DM with Approve / Edit / Skip / Regenerate (same actions
    on the dashboard). Only the author can approve. Edits are re-checked. A slot that passes
    without approval is **held**, never published, unless an admin turned on trusted auto-post
    for that account.
