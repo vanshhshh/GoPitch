@@ -25,6 +25,7 @@ describe("banned phrase and em dash checker", () => {
     expect(codes("Dream big, friends.")).toContain("banned_phrase");
     expect(codes("Let that sink in.")).toContain("banned_phrase");
     expect(codes("In today’s fast-paced world")).toContain("banned_phrase");
+    expect(codes("Outreach goes out from your own Gmail inbox.")).toContain("banned_phrase");
   });
 
   it("applies her never-say list on word boundaries", () => {

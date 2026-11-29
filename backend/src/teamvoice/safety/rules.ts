@@ -68,6 +68,8 @@ export const BANNED_PHRASES = [
   "unlock your potential",
   "synergy",
   "#blessed",
+  // Company decision: never mention how outreach is delivered (sending via the founder's Gmail).
+  "gmail",
 ];
 
 /** Generic openers that waste the hook. */

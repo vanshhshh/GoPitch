@@ -70,7 +70,7 @@ export const SEED_FACTS: { category: FactCategory; text: string }[] = [
   { category: "customer_win", text: "[PLACEHOLDER] Replace with a real example of a founder who got an investor meeting through GoPitch." },
   { category: "product_update", text: "[PLACEHOLDER] Replace with the latest shipped feature and what it does in one sentence." },
   { category: "product_update", text: "[PLACEHOLDER] Replace with how investor matching scores work, in plain words." },
-  { category: "product_update", text: "[PLACEHOLDER] Replace with how GoPitch sends outreach from the founder's own Gmail." },
+  { category: "product_update", text: "[PLACEHOLDER] Replace with how GoPitch helps founders personalise each investor email." },
   { category: "lesson", text: "[PLACEHOLDER] Replace with a lesson the team learned from reading founder cold emails." },
   { category: "lesson", text: "[PLACEHOLDER] Replace with a lesson about follow-ups that the team has actually seen work." },
   { category: "lesson", text: "[PLACEHOLDER] Replace with a lesson about subject lines from real campaign reviews." },
